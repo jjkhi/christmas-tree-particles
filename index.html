@@ -254,7 +254,7 @@
 
     <div id="stats" class="badge-stats">0 粒子</div>
     <div id="toast" class="toast"></div>
-    <div class="tip">拖拽 360° 旋转 · 滚轮缩放 · 点击空白放烟花 · 双击复位</div>
+    <div class="tip">自由拖拽滑行 · 右键/双指平移 · 滚轮/捏合缩放 · 点击放烟花 · 双击复位</div>
 
     <div class="hud-dock">
       <button class="btn active" data-mode="tree">🎄 圣诞树</button>
@@ -392,10 +392,22 @@
   var currentMode = 'tree'; // 'tree' | 'galaxy' | 'heart'
   var rotY = 0.3;
   var rotX = -0.14;
+  var velY = 0;
+  var velX = 0;
+  var panX = 0;
+  var panY = 0;
+  var targetZoom = 1.0;
   var zoom = 1.0;
   var dragActive = false;
+  var dragButton = 0;
   var dragMoved = 0;
   var lastX = 0, lastY = 0;
+  var lastDragAt = 0;
+  var activePointers = {};
+  var prevPinchDist = 0;
+  var prevPinchMidX = 0;
+  var prevPinchMidY = 0;
+  var hoverX = -9999, hoverY = -9999, hoverActive = false;
   var width = 1000, height = 640, dpr = 1;
 
   // Deterministic RNG
@@ -684,8 +696,25 @@
     var tSec = now * 0.001;
 
     if (!dragActive) {
-      rotY += dt * (currentMode === 'galaxy' ? 0.24 : 0.38);
+      // Smooth inertial glide after flick/swipe
+      rotY += velY;
+      rotX += velX;
+      var damping = Math.pow(currentMode === 'galaxy' ? 0.945 : 0.92, dt * 60);
+      velY *= damping;
+      velX *= damping;
+      if (Math.abs(velY) < 0.00005) velY = 0;
+      if (Math.abs(velX) < 0.00005) velX = 0;
+
+      // Resume gentle auto-rotation once user stops gliding for a moment
+      if (performance.now() - lastDragAt > 1800 && Math.abs(velY) < 0.002) {
+        rotY += dt * (currentMode === 'galaxy' ? 0.16 : 0.34);
+      }
+      if (currentMode === 'tree') {
+        rotX = Math.max(-0.95, Math.min(0.85, rotX));
+      }
     }
+    // Smooth zoom easing
+    zoom += (targetZoom - zoom) * Math.min(1, dt * 10);
 
     ctx.clearRect(0, 0, width, height);
 
@@ -727,9 +756,9 @@
     var sinY = Math.sin(rotY), cosY = Math.cos(rotY);
     var sinX = Math.sin(rotX), cosX = Math.cos(rotX);
     var fov = Math.min(width, height) * 0.90 * zoom;
-    var camZ = 4.95;
-    var cx = width * 0.5;
-    var cy = height * 0.55;
+    var camZ = currentMode === 'galaxy' ? 4.35 : 4.95;
+    var cx = width * 0.5 + panX;
+    var cy = height * 0.55 + panY;
     var th = THEMES[currentTheme];
 
     // 3. Soft center ambient bloom behind tree
@@ -758,15 +787,32 @@
       if (!pr) continue;
       if (pr.sx < -30 || pr.sx > width + 30 || pr.sy < -30 || pr.sy > height + 30) continue;
 
+      // Subtle interactive starfield sweep ripple in galaxy/heart mode
+      var drawX = pr.sx;
+      var drawY = pr.sy;
+      var boost = 1.0;
+      if (hoverActive && currentMode === 'galaxy') {
+        var hdx = pr.sx - hoverX;
+        var hdy = pr.sy - hoverY;
+        var hDist2 = hdx * hdx + hdy * hdy;
+        if (hDist2 < 12000 && hDist2 > 1) {
+          var hDist = Math.sqrt(hDist2);
+          var push = (1 - hDist / 110) * 14;
+          drawX += (hdx / hDist) * push;
+          drawY += (hdy / hDist) * push;
+          boost = 1.0 + (1 - hDist / 110) * 0.6;
+        }
+      }
+
       var tw = 0.72 + 0.28 * Math.sin(tSec * p.twinkle + p.phase);
-      var sizePx = p.size * (pr.scale / 112);
+      var sizePx = p.size * (pr.scale / 112) * boost;
       if (sizePx < 2) sizePx = 2;
-      var alpha = Math.min(1, p.alpha * tw * (pr.depth > 6.5 ? 0.55 : 1));
+      var alpha = Math.min(1, p.alpha * tw * boost * (pr.depth > 6.5 ? 0.55 : 1));
       var spColor = currentMode === 'heart' ? p.heartCol : p.col;
       var sprite = getSprite(spColor);
 
       ctx.globalAlpha = alpha;
-      ctx.drawImage(sprite, pr.sx - sizePx * 0.5, pr.sy - sizePx * 0.5, sizePx, sizePx);
+      ctx.drawImage(sprite, drawX - sizePx * 0.5, drawY - sizePx * 0.5, sizePx, sizePx);
 
       // Subtle glossy floor reflection for bright tree particles near the base
       if (currentMode === 'tree' && p.y < BASE_Y + 0.25 && (p.kind === 'bauble' || p.kind === 'gift' || p.kind === 'ribbon') && i % 3 === 0) {
@@ -886,26 +932,99 @@
     requestAnimationFrame(render);
   }
 
-  // Pointer drag / click firework / click polaroid photo
+  // Free 360° orbit + inertial glide + two-finger pinch zoom & pan + click firework/photo
+  canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+
+  function pointerCount() {
+    return Object.keys(activePointers).length;
+  }
+
   canvas.addEventListener('pointerdown', function (e) {
+    activePointers[e.pointerId] = { x: e.clientX, y: e.clientY };
     dragActive = true;
-    dragMoved = 0;
-    lastX = e.clientX;
-    lastY = e.clientY;
+    dragButton = e.button;
+    lastDragAt = performance.now();
+    if (pointerCount() === 1) {
+      dragMoved = 0;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      velY = 0;
+      velX = 0;
+    } else if (pointerCount() === 2) {
+      var ids = Object.keys(activePointers);
+      var p1 = activePointers[ids[0]], p2 = activePointers[ids[1]];
+      prevPinchDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      prevPinchMidX = (p1.x + p2.x) * 0.5;
+      prevPinchMidY = (p1.y + p2.y) * 0.5;
+      dragMoved = 99;
+    }
     canvas.setPointerCapture(e.pointerId);
   });
+
   canvas.addEventListener('pointermove', function (e) {
+    var rect = canvas.getBoundingClientRect();
+    hoverX = e.clientX - rect.left;
+    hoverY = e.clientY - rect.top;
+    hoverActive = true;
+
+    if (!activePointers[e.pointerId]) return;
+    activePointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+    lastDragAt = performance.now();
+
+    if (pointerCount() === 2) {
+      var ids = Object.keys(activePointers);
+      var p1 = activePointers[ids[0]], p2 = activePointers[ids[1]];
+      var dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      var midX = (p1.x + p2.x) * 0.5;
+      var midY = (p1.y + p2.y) * 0.5;
+      if (prevPinchDist > 8) {
+        targetZoom = Math.max(0.4, Math.min(3.2, targetZoom * (dist / prevPinchDist)));
+      }
+      panX = Math.max(-width * 0.45, Math.min(width * 0.45, panX + (midX - prevPinchMidX)));
+      panY = Math.max(-height * 0.45, Math.min(height * 0.45, panY + (midY - prevPinchMidY)));
+      prevPinchDist = dist;
+      prevPinchMidX = midX;
+      prevPinchMidY = midY;
+      return;
+    }
+
     if (!dragActive) return;
     var dx = e.clientX - lastX;
     var dy = e.clientY - lastY;
     dragMoved += Math.abs(dx) + Math.abs(dy);
     lastX = e.clientX;
     lastY = e.clientY;
-    rotY += dx * 0.008;
-    rotX = Math.max(-0.85, Math.min(0.65, rotX + dy * 0.006));
+
+    // Right-drag or Shift+drag freely pans the view
+    if (dragButton === 2 || e.shiftKey) {
+      panX = Math.max(-width * 0.45, Math.min(width * 0.45, panX + dx));
+      panY = Math.max(-height * 0.45, Math.min(height * 0.45, panY + dy));
+      return;
+    }
+
+    var ryStep = dx * (currentMode === 'galaxy' ? 0.0095 : 0.008);
+    var rxStep = dy * (currentMode === 'galaxy' ? 0.0085 : 0.0065);
+    rotY += ryStep;
+    if (currentMode === 'galaxy' || currentMode === 'heart') {
+      // Truly free 360° vertical tilt so you can glide over and under the nebula
+      rotX += rxStep;
+    } else {
+      rotX = Math.max(-0.95, Math.min(0.85, rotX + rxStep));
+    }
+    velY = velY * 0.45 + ryStep * 0.55;
+    velX = velX * 0.45 + rxStep * 0.55;
   });
-  canvas.addEventListener('pointerup', function (e) {
-    if (dragActive && dragMoved < 8) {
+
+  function onPointerUp(e) {
+    delete activePointers[e.pointerId];
+    var remain = pointerCount();
+    if (remain === 1) {
+      var id = Object.keys(activePointers)[0];
+      lastX = activePointers[id].x;
+      lastY = activePointers[id].y;
+      return;
+    }
+    if (dragActive && dragMoved < 8 && dragButton === 0) {
       var rect = canvas.getBoundingClientRect();
       var cx = e.clientX - rect.left;
       var cy = e.clientY - rect.top;
@@ -921,23 +1040,40 @@
       }
       spawnFirework(cx, cy);
     }
-    dragActive = false;
-  });
-  canvas.addEventListener('pointercancel', function () { dragActive = false; });
+    if (remain === 0) {
+      dragActive = false;
+      lastDragAt = performance.now();
+    }
+  }
+  canvas.addEventListener('pointerup', onPointerUp);
+  canvas.addEventListener('pointercancel', onPointerUp);
+  canvas.addEventListener('pointerleave', function () { hoverActive = false; });
 
   canvas.addEventListener('wheel', function (e) {
     e.preventDefault();
-    zoom = Math.max(0.55, Math.min(2.1, zoom * (e.deltaY > 0 ? 0.92 : 1.09)));
+    targetZoom = Math.max(0.4, Math.min(3.2, targetZoom * (e.deltaY > 0 ? 0.9 : 1.12)));
+    lastDragAt = performance.now();
   }, { passive: false });
 
   canvas.addEventListener('dblclick', function () {
-    rotY = 0.3; rotX = -0.14; zoom = 1.0;
-    setMode('tree');
+    rotY = 0.3; rotX = currentMode === 'galaxy' ? -0.45 : -0.14;
+    velY = 0; velX = 0; panX = 0; panY = 0; targetZoom = 1.0;
+    if (currentMode !== 'tree') setMode('tree');
   });
 
   function setMode(mode) {
     currentMode = mode;
     modeBtns.forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-mode') === mode); });
+    if (mode === 'galaxy') {
+      // Gently tilt into a dramatic overhead angle and give a tiny silky glide
+      velX = (-0.52 - rotX) * 0.04;
+      velY = 0.012;
+      lastDragAt = performance.now();
+      toast('星云已解锁自由 360° 滑动 · 右键/双指可平移');
+    } else if (mode === 'tree') {
+      panX = 0; panY = 0;
+      rotX = Math.max(-0.95, Math.min(0.85, rotX));
+    }
   }
   modeBtns.forEach(function (b) {
     b.addEventListener('click', function () {
