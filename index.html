@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>3D 粒子圣诞树</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #04070f;
+    color: #f1f5f9;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  .stage-shell {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    border-radius: 0;
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse 70% 55% at 50% 42%, rgba(28, 52, 86, 0.55) 0%, rgba(7, 12, 24, 0.96) 68%, #04070f 100%);
+    user-select: none;
+    touch-action: none;
+  }
+  .stage-shell[data-theme="frost"] {
+    background:
+      radial-gradient(ellipse 70% 55% at 50% 42%, rgba(30, 68, 118, 0.58) 0%, rgba(8, 18, 38, 0.96) 68%, #040814 100%);
+  }
+  .stage-shell[data-theme="cyber"] {
+    background:
+      radial-gradient(ellipse 70% 55% at 50% 42%, rgba(76, 22, 108, 0.50) 0%, rgba(12, 8, 28, 0.96) 68%, #06030e 100%);
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+  }
+  canvas:active { cursor: grabbing; }
+
+  .hud-top {
+    position: absolute;
+    top: 14px;
+    left: 16px;
+    right: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    pointer-events: none;
+    gap: 8px;
+  }
+  .hud-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(9, 14, 26, 0.62);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(8px);
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #f8fafc;
+  }
+  .hud-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #fbbf24;
+    box-shadow: 0 0 10px #fbbf24;
+  }
+  .hud-stats {
+    background: rgba(9, 14, 26, 0.58);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(8px);
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    color: rgba(226, 232, 240, 0.85);
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  }
+  .hud-bottom {
+    position: absolute;
+    bottom: 14px;
+    left: 14px;
+    right: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    pointer-events: auto;
+    background: rgba(9, 14, 26, 0.66);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(10px);
+    padding: 6px 8px;
+    border-radius: 12px;
+  }
+  .btn {
+    appearance: none;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: #e2e8f0;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 5px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    font-family: inherit;
+  }
+  .btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+  }
+  .btn.active {
+    background: rgba(251, 191, 36, 0.22);
+    border-color: rgba(251, 191, 36, 0.65);
+    color: #fde68a;
+  }
+  .stage-shell[data-theme="frost"] .btn.active {
+    background: rgba(56, 189, 248, 0.24);
+    border-color: rgba(56, 189, 248, 0.7);
+    color: #bae6fd;
+  }
+  .stage-shell[data-theme="cyber"] .btn.active {
+    background: rgba(232, 121, 249, 0.24);
+    border-color: rgba(232, 121, 249, 0.7);
+    color: #f5d0fe;
+  }
+  .btn-export {
+    background: rgba(16, 185, 129, 0.2);
+    border-color: rgba(16, 185, 129, 0.55);
+    color: #a7f3d0;
+  }
+  .btn-export:hover {
+    background: rgba(16, 185, 129, 0.34);
+    color: #ecfdf5;
+  }
+  .slider-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 4px;
+    font-size: 11px;
+    color: rgba(226, 232, 240, 0.85);
+  }
+  input[type="range"] {
+    width: 72px;
+    accent-color: #fbbf24;
+    cursor: pointer;
+  }
+  .hint {
+    background: rgba(9, 14, 26, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(8px);
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    color: rgba(203, 213, 225, 0.78);
+  }
+  .meta-bar {
+    position: fixed;
+    top: 52px;
+    left: 16px;
+    pointer-events: none;
+    font-size: 11px;
+    color: rgba(203, 213, 225, 0.72);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+  }
+  @media (max-width: 640px) {
+    .hud-bottom {
+      bottom: max(12px, env(safe-area-inset-bottom));
+      left: 10px;
+      right: 10px;
+      justify-content: center;
+    }
+    .controls { justify-content: center; }
+    .hint { display: none; }
+    .meta-bar { display: none; }
+  }
+</style>
+</head>
+<body>
+  <div id="shell" class="stage-shell" data-theme="classic">
+    <canvas id="scene"></canvas>
+
+    <div class="hud-top">
+      <div class="hud-title">
+        <span class="hud-dot"></span>
+        <span>3D 粒子圣诞树</span>
+      </div>
+      <div id="stats" class="hud-stats">0 粒子</div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="controls">
+        <button class="btn active" data-theme-btn="classic">经典圣诞</button>
+        <button class="btn" data-theme-btn="frost">冰雪蓝银</button>
+        <button class="btn" data-theme-btn="cyber">霓虹赛博</button>
+        <button class="btn active" id="spinBtn">自动旋转</button>
+        <button class="btn" id="disperseBtn">星尘散开</button>
+        <div class="slider-wrap">
+          <span>密度</span>
+          <input type="range" id="densityRange" min="1" max="3" step="1" value="2" />
+        </div>
+        <button class="btn btn-export" id="exportBtn">导出 .ply</button>
+      </div>
+      <div class="hint">拖拽旋转 · 滚轮缩放 · 双击复位</div>
+    </div>
+  </div>
+
+  <div class="meta-bar">
+    <span id="exportStatus">圣诞快乐 · 拖拽 360° 旋转查看</span>
+  </div>
+
+<script>
+(function () {
+  var shell = document.getElementById('shell');
+  var canvas = document.getElementById('scene');
+  var ctx = canvas.getContext('2d');
+  var statsEl = document.getElementById('stats');
+  var exportStatus = document.getElementById('exportStatus');
+  var spinBtn = document.getElementById('spinBtn');
+  var disperseBtn = document.getElementById('disperseBtn');
+  var densityRange = document.getElementById('densityRange');
+  var exportBtn = document.getElementById('exportBtn');
+  var themeButtons = Array.prototype.slice.call(document.querySelectorAll('[data-theme-btn]'));
+
+  var THEMES = {
+    classic: {
+      name: 'classic',
+      dot: '#fbbf24',
+      pine: [[22, 118, 62], [34, 158, 82], [18, 94, 50], [72, 187, 108]],
+      tips: [[236, 253, 245], [254, 249, 195]],
+      ribbon: [[251, 191, 36], [253, 224, 71], [255, 244, 196]],
+      baubles: [[239, 68, 68], [250, 204, 21], [59, 130, 246], [244, 114, 182], [255, 255, 255]],
+      trunk: [[120, 68, 34], [92, 50, 24]],
+      star: [[255, 245, 180], [251, 191, 36]],
+      ring: [[251, 191, 36], [167, 243, 208]],
+      snow: [236, 246, 255]
+    },
+    frost: {
+      name: 'frost',
+      dot: '#38bdf8',
+      pine: [[56, 152, 224], [125, 211, 252], [30, 98, 178], [186, 230, 253]],
+      tips: [[240, 249, 255], [224, 242, 254]],
+      ribbon: [[240, 249, 255], [125, 211, 252], [192, 232, 255]],
+      baubles: [[255, 255, 255], [14, 165, 233], [165, 180, 252], [103, 232, 249]],
+      trunk: [[100, 116, 139], [71, 85, 105]],
+      star: [[240, 249, 255], [125, 211, 252]],
+      ring: [[125, 211, 252], [224, 242, 254]],
+      snow: [224, 242, 254]
+    },
+    cyber: {
+      name: 'cyber',
+      dot: '#e879f9',
+      pine: [[34, 211, 238], [168, 85, 247], [236, 72, 153], [59, 130, 246]],
+      tips: [[245, 208, 254], [207, 250, 254]],
+      ribbon: [[250, 204, 21], [244, 114, 182], [34, 211, 238]],
+      baubles: [[244, 63, 94], [250, 204, 21], [34, 211, 238], [232, 121, 249]],
+      trunk: [[126, 34, 206], [88, 28, 135]],
+      star: [[254, 240, 138], [244, 114, 182]],
+      ring: [[232, 121, 249], [34, 211, 238]],
+      snow: [240, 212, 255]
+    }
+  };
+
+  var currentTheme = 'classic';
+  var autoSpin = true;
+  var dispersed = false;
+  var disperseAmount = 0;
+
+  var rotY = 0.2;
+  var rotX = -0.14;
+  var zoom = 1.0;
+  var dragActive = false;
+  var lastPX = 0;
+  var lastPY = 0;
+  var width = 800;
+  var height = 540;
+  var dpr = 1;
+
+  // Deterministic pseudo-random helper so tree shape stays balanced
+  var seed = 20261226;
+  function rnd() {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+  function pick(arr) {
+    return arr[Math.floor(rnd() * arr.length)];
+  }
+
+  var particles = [];
+  var snow = [];
+
+  function buildScene(densityLevel) {
+    seed = 20261226;
+    particles = [];
+    snow = [];
+
+    var mult = densityLevel === 1 ? 0.6 : densityLevel === 3 ? 1.55 : 1.0;
+    var theme = THEMES[currentTheme];
+
+    var treeHeight = 2.85;
+    var baseY = -1.25;
+    var baseRadius = 1.18;
+    var tiers = 7;
+
+    // 1. Layered pine needles (realistic drooping tiers & radial branches)
+    var pineCount = Math.round(3600 * mult);
+    for (var i = 0; i < pineCount; i++) {
+      var u = rnd();
+      // Concentrate slightly more needles toward the fuller lower tiers
+      var hFrac = 1 - Math.pow(u, 0.72);
+      var y = baseY + hFrac * treeHeight;
+
+      var tierPos = hFrac * tiers;
+      var tierIdx = Math.floor(tierPos);
+      var tierLocal = tierPos - tierIdx; // 0 bottom of tier, 1 top of tier
+      var overallEnv = Math.pow(1 - hFrac, 0.92) * baseRadius;
+      var tierFlare = 0.72 + 0.34 * (1 - tierLocal);
+      var maxR = overallEnv * tierFlare;
+
+      // Subtle branch lobes around circumference
+      var branchCount = Math.max(5, 11 - tierIdx);
+      var theta = rnd() * Math.PI * 2;
+      var lobe = 0.84 + 0.16 * Math.cos(theta * branchCount + tierIdx * 0.7);
+      var rFrac = 0.18 + 0.82 * Math.pow(rnd(), 0.42);
+      var r = maxR * lobe * rFrac;
+
+      // Slight droop at outer edge of each branch
+      var droop = -0.11 * Math.pow(rFrac, 1.4) * (1 - hFrac * 0.6);
+      var px = Math.cos(theta) * r;
+      var pz = Math.sin(theta) * r;
+      var py = y + droop + (rnd() - 0.5) * 0.045;
+
+      var isSnowTip = rFrac > 0.88 && rnd() < 0.24;
+      var col = isSnowTip ? pick(theme.tips) : pick(theme.pine);
+      var size = isSnowTip ? 1.5 + rnd() * 1.4 : 1.15 + rnd() * 1.55;
+
+      addParticle(px, py, pz, col, size, isSnowTip ? 0.92 : 0.78, rnd() * 6.28, isSnowTip ? 1.9 : 0.9, 'pine');
+    }
+
+    // 2. Spiral garland light ribbons (2 intertwined golden spirals)
+    var ribbonCount = Math.round(920 * mult);
+    var strands = 2;
+    for (var s = 0; s < strands; s++) {
+      var perStrand = Math.floor(ribbonCount / strands);
+      for (var j = 0; j < perStrand; j++) {
+        var t = j / perStrand;
+        var ry = baseY + 0.08 + t * (treeHeight - 0.14);
+        var env = Math.pow(1 - t, 0.93) * (baseRadius + 0.06);
+        var turns = 5.4;
+        var ang = t * Math.PI * 2 * turns + s * Math.PI;
+        var jitterR = (rnd() - 0.5) * 0.045;
+        var jitterY = (rnd() - 0.5) * 0.035;
+        var gx = Math.cos(ang) * (env + jitterR);
+        var gz = Math.sin(ang) * (env + jitterR);
+        var gy = ry + jitterY;
+        var rc = pick(theme.ribbon);
+        addParticle(gx, gy, gz, rc, 1.9 + rnd() * 1.6, 0.96, t * 24 + s * 3.1, 2.8, 'ribbon');
+      }
+    }
+
+    // 3. Glowing hanging ornaments (baubles)
+    var baubleCount = Math.round(95 * mult);
+    for (var b = 0; b < baubleCount; b++) {
+      var bh = 0.06 + rnd() * 0.84;
+      var by = baseY + bh * treeHeight;
+      var br = Math.pow(1 - bh, 0.92) * (baseRadius + 0.04) * (0.9 + rnd() * 0.12);
+      var ba = rnd() * Math.PI * 2;
+      var bx = Math.cos(ba) * br;
+      var bz = Math.sin(ba) * br;
+      var bc = pick(theme.baubles);
+      addParticle(bx, by, bz, bc, 3.6 + rnd() * 2.1, 1.0, rnd() * 6.28, 2.1, 'bauble');
+      // Add tiny specular sparkle core inside each ornament
+      addParticle(bx, by, bz, [255, 255, 255], 1.5, 0.95, rnd() * 6.28, 3.4, 'bauble-core');
+    }
+
+    // 4. Wooden trunk
+    var trunkCount = Math.round(320 * mult);
+    for (var k = 0; k < trunkCount; k++) {
+      var th = rnd();
+      var ty = baseY - 0.42 + th * 0.48;
+      var ta = rnd() * Math.PI * 2;
+      var tr = 0.11 + rnd() * 0.09;
+      addParticle(Math.cos(ta) * tr, ty, Math.sin(ta) * tr, pick(theme.trunk), 1.5 + rnd() * 1.1, 0.85, rnd() * 6.28, 0.4, 'trunk');
+    }
+
+    // 5. Star topper (3D extruded 5-pointed star)
+    var starY = baseY + treeHeight + 0.12;
+    var starPts = Math.round(280 * mult);
+    for (var p = 0; p < starPts; p++) {
+      var spike = Math.floor(rnd() * 5);
+      var edge = rnd();
+      var a0 = (spike * 2 * Math.PI) / 5 - Math.PI / 2;
+      var a1 = ((spike * 2 + 1) * Math.PI) / 5 - Math.PI / 2;
+      var outerR = 0.28;
+      var innerR = 0.11;
+      var rad = edge * outerR;
+      var side = rnd() < 0.5 ? a0 : (a0 + (a1 - a0) * (1 - edge) * 0.45);
+      var sx = Math.cos(side) * rad;
+      var sy = starY - Math.sin(side) * rad;
+      var sz = (rnd() - 0.5) * 0.12 * (1 - edge * 0.7);
+      var sc = p % 3 === 0 ? theme.star[0] : theme.star[1];
+      addParticle(sx, sy, sz, sc, 2.0 + rnd() * 1.9, 1.0, rnd() * 6.28, 4.0, 'star');
+    }
+    // Star center glow core
+    for (var c = 0; c < 18; c++) {
+      addParticle(
+        (rnd() - 0.5) * 0.06,
+        starY + (rnd() - 0.5) * 0.06,
+        (rnd() - 0.5) * 0.06,
+        [255, 252, 224],
+        3.2 + rnd() * 2.5,
+        1.0,
+        rnd() * 6.28,
+        5.0,
+        'star'
+      );
+    }
+
+    // 6. Ground base concentric light rings
+    var ringCount = Math.round(560 * mult);
+    for (var q = 0; q < ringCount; q++) {
+      var rLayer = rnd();
+      var rr = 0.55 + Math.pow(rLayer, 0.7) * 1.65;
+      var ra = rnd() * Math.PI * 2;
+      var ry2 = baseY - 0.44 + (rnd() - 0.5) * 0.03;
+      var rc2 = pick(theme.ring);
+      var alpha = 0.25 + 0.5 * (1 - rLayer);
+      addParticle(Math.cos(ra) * rr, ry2, Math.sin(ra) * rr, rc2, 1.1 + rnd() * 1.2, alpha, ra * 2, 1.6, 'ring');
+    }
+
+    // 7. Ambient falling snow particles
+    var snowCount = Math.round(160 * mult);
+    for (var w = 0; w < snowCount; w++) {
+      snow.push({
+        x: (rnd() - 0.5) * 5.2,
+        y: (rnd() - 0.5) * 4.4,
+        z: (rnd() - 0.5) * 5.2,
+        vy: 0.16 + rnd() * 0.28,
+        drift: rnd() * 6.28,
+        size: 1.0 + rnd() * 2.0,
+        alpha: 0.35 + rnd() * 0.55
+      });
+    }
+
+    statsEl.textContent = particles.length.toLocaleString() + ' 树体粒子 · ' + snow.length + ' 雪花';
+  }
+
+  function addParticle(x, y, z, col, size, alpha, phase, twinkle, kind) {
+    // Compute pre-baked disperse target (star-dust explosion)
+    var len = Math.sqrt(x * x + y * y + z * z) || 0.001;
+    var boost = 1.6 + rnd() * 2.4;
+    var dx = (x / len) * boost + (rnd() - 0.5) * 1.1;
+    var dy = (y / len) * boost + (rnd() - 0.5) * 0.9;
+    var dz = (z / len) * boost + (rnd() - 0.5) * 1.1;
+    particles.push({
+      x: x, y: y, z: z,
+      dx: dx, dy: dy, dz: dz,
+      r: col[0], g: col[1], b: col[2],
+      size: size,
+      alpha: alpha,
+      phase: phase,
+      twinkle: twinkle,
+      kind: kind
+    });
+  }
+
+  function resize() {
+    var rect = shell.getBoundingClientRect();
+    width = Math.max(320, rect.width);
+    height = Math.max(320, rect.height);
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function project(x, y, z, sinY, cosY, sinX, cosX, fov, camZ, cx, cy) {
+    var x1 = x * cosY - z * sinY;
+    var z1 = x * sinY + z * cosY;
+    var y2 = y * cosX - z1 * sinX;
+    var z2 = y * sinX + z1 * cosX;
+    var depth = camZ - z2;
+    if (depth < 0.4) return null;
+    var scale = fov / depth;
+    return {
+      sx: cx + x1 * scale,
+      sy: cy - y2 * scale,
+      scale: scale,
+      depth: depth
+    };
+  }
+
+  var lastTime = performance.now();
+
+  function render(now) {
+    var dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    var tSec = now * 0.001;
+
+    if (autoSpin && !dragActive) {
+      rotY += dt * 0.42;
+    }
+    var targetDisperse = dispersed ? 1 : 0;
+    disperseAmount += (targetDisperse - disperseAmount) * Math.min(1, dt * 4.5);
+
+    ctx.clearRect(0, 0, width, height);
+
+    var sinY = Math.sin(rotY), cosY = Math.cos(rotY);
+    var sinX = Math.sin(rotX), cosX = Math.cos(rotX);
+    var fov = Math.min(width, height) * 0.92 * zoom;
+    var camZ = 4.65;
+    var cx = width * 0.5;
+    var cy = height * 0.54;
+
+    // Subtle soft ambient tree glow behind particles
+    var glow = ctx.createRadialGradient(cx, cy - height * 0.04, 10, cx, cy, Math.min(width, height) * 0.42);
+    if (currentTheme === 'frost') {
+      glow.addColorStop(0, 'rgba(56, 189, 248, 0.16)');
+    } else if (currentTheme === 'cyber') {
+      glow.addColorStop(0, 'rgba(232, 121, 249, 0.16)');
+    } else {
+      glow.addColorStop(0, 'rgba(251, 191, 36, 0.12)');
+    }
+    glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, width, height);
+
+    // Draw particles with additive glow blending
+    ctx.globalCompositeOperation = 'lighter';
+
+    var starCenterProj = project(0, 1.72, 0, sinY, cosY, sinX, cosX, fov, camZ, cx, cy);
+    if (starCenterProj && disperseAmount < 0.4) {
+      var sg = ctx.createRadialGradient(
+        starCenterProj.sx, starCenterProj.sy, 1,
+        starCenterProj.sx, starCenterProj.sy, 46 * zoom * (1 - disperseAmount * 2)
+      );
+      if (currentTheme === 'frost') {
+        sg.addColorStop(0, 'rgba(224,242,254,0.85)');
+        sg.addColorStop(0.35, 'rgba(56,189,248,0.32)');
+      } else if (currentTheme === 'cyber') {
+        sg.addColorStop(0, 'rgba(254,240,138,0.85)');
+        sg.addColorStop(0.35, 'rgba(232,121,249,0.32)');
+      } else {
+        sg.addColorStop(0, 'rgba(255,248,200,0.9)');
+        sg.addColorStop(0.35, 'rgba(251,191,36,0.32)');
+      }
+      sg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(starCenterProj.sx, starCenterProj.sy, 48 * zoom, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    var easeD = disperseAmount * disperseAmount * (3 - 2 * disperseAmount);
+    var drawn = [];
+
+    for (var i = 0; i < particles.length; i++) {
+      var p = particles[i];
+      var px = p.x + (p.dx - p.x) * easeD;
+      var py = p.y + (p.dy - p.y) * easeD;
+      var pz = p.z + (p.dz - p.z) * easeD;
+
+      // Gentle breathing wobble for star dust mode
+      if (easeD > 0.01) {
+        py += Math.sin(tSec * 1.4 + p.phase) * 0.08 * easeD;
+      }
+
+      var proj = project(px, py, pz, sinY, cosY, sinX, cosX, fov, camZ, cx, cy);
+      if (!proj) continue;
+      if (proj.sx < -20 || proj.sx > width + 20 || proj.sy < -20 || proj.sy > height + 20) continue;
+
+      var tw = 0.72 + 0.28 * Math.sin(tSec * p.twinkle + p.phase);
+      var rad = Math.max(0.75, p.size * (proj.scale / 115));
+      var alpha = Math.min(1, p.alpha * tw * (proj.depth > 6 ? 0.65 : 1));
+      drawn.push({
+        sx: proj.sx,
+        sy: proj.sy,
+        rad: rad,
+        depth: proj.depth,
+        r: p.r, g: p.g, b: p.b,
+        alpha: alpha,
+        kind: p.kind
+      });
+    }
+
+    // Back-to-front painter sort for crisp depth
+    drawn.sort(function (a, b) { return b.depth - a.depth; });
+
+    for (var j = 0; j < drawn.length; j++) {
+      var d = drawn[j];
+      ctx.fillStyle = 'rgba(' + d.r + ',' + d.g + ',' + d.b + ',' + d.alpha.toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.arc(d.sx, d.sy, d.rad, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Extra soft halo for lights, baubles and star
+      if (d.kind === 'bauble' || d.kind === 'star' || (d.kind === 'ribbon' && d.alpha > 0.85)) {
+        ctx.fillStyle = 'rgba(' + d.r + ',' + d.g + ',' + d.b + ',' + (d.alpha * 0.22).toFixed(3) + ')';
+        ctx.beginPath();
+        ctx.arc(d.sx, d.sy, d.rad * 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Falling ambient snow
+    var snowCol = THEMES[currentTheme].snow;
+    for (var w = 0; w < snow.length; w++) {
+      var s = snow[w];
+      s.y -= s.vy * dt;
+      s.x += Math.sin(tSec * 0.8 + s.drift) * 0.08 * dt;
+      if (s.y < -2.1) {
+        s.y = 2.3;
+      }
+      var sp = project(s.x, s.y, s.z, sinY * 0.35, Math.sqrt(1 - Math.pow(sinY * 0.35, 2)), sinX, cosX, fov, camZ, cx, cy);
+      if (!sp) continue;
+      var sRad = Math.max(0.7, s.size * (sp.scale / 125));
+      ctx.fillStyle = 'rgba(' + snowCol[0] + ',' + snowCol[1] + ',' + snowCol[2] + ',' + s.alpha.toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.arc(sp.sx, sp.sy, sRad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.globalCompositeOperation = 'source-over';
+    requestAnimationFrame(render);
+  }
+
+  // Pointer drag rotation
+  canvas.addEventListener('pointerdown', function (e) {
+    dragActive = true;
+    lastPX = e.clientX;
+    lastPY = e.clientY;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    if (!dragActive) return;
+    var dx = e.clientX - lastPX;
+    var dy = e.clientY - lastPY;
+    lastPX = e.clientX;
+    lastPY = e.clientY;
+    rotY += dx * 0.008;
+    rotX = Math.max(-0.95, Math.min(0.65, rotX + dy * 0.006));
+  });
+  function endDrag() { dragActive = false; }
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+
+  // Scroll zoom
+  canvas.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    var delta = e.deltaY > 0 ? 0.92 : 1.09;
+    zoom = Math.max(0.55, Math.min(2.2, zoom * delta));
+  }, { passive: false });
+
+  // Double-click reset
+  canvas.addEventListener('dblclick', function () {
+    rotY = 0.2;
+    rotX = -0.14;
+    zoom = 1.0;
+    dispersed = false;
+    disperseBtn.classList.remove('active');
+    disperseBtn.textContent = '星尘散开';
+  });
+
+  // Theme switches
+  themeButtons.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      currentTheme = btn.getAttribute('data-theme-btn');
+      shell.setAttribute('data-theme', currentTheme);
+      themeButtons.forEach(function (b) { b.classList.toggle('active', b === btn); });
+      document.querySelector('.hud-dot').style.background = THEMES[currentTheme].dot;
+      document.querySelector('.hud-dot').style.boxShadow = '0 0 10px ' + THEMES[currentTheme].dot;
+      buildScene(Number(densityRange.value));
+    });
+  });
+
+  spinBtn.addEventListener('click', function () {
+    autoSpin = !autoSpin;
+    spinBtn.classList.toggle('active', autoSpin);
+    spinBtn.textContent = autoSpin ? '自动旋转' : '已暂停';
+  });
+
+  disperseBtn.addEventListener('click', function () {
+    dispersed = !dispersed;
+    disperseBtn.classList.toggle('active', dispersed);
+    disperseBtn.textContent = dispersed ? '聚合成树' : '星尘散开';
+  });
+
+  densityRange.addEventListener('input', function () {
+    buildScene(Number(densityRange.value));
+  });
+
+  // Export real 3D RGB point cloud (.ply)
+  exportBtn.addEventListener('click', function () {
+    var lines = [
+      'ply',
+      'format ascii 1.0',
+      'comment 3D Particle Christmas Tree exported from Orca',
+      'element vertex ' + particles.length,
+      'property float x',
+      'property float y',
+      'property float z',
+      'property uchar red',
+      'property uchar green',
+      'property uchar blue',
+      'end_header'
+    ];
+    for (var i = 0; i < particles.length; i++) {
+      var p = particles[i];
+      lines.push(
+        p.x.toFixed(4) + ' ' + p.y.toFixed(4) + ' ' + p.z.toFixed(4) + ' ' +
+        p.r + ' ' + p.g + ' ' + p.b
+      );
+    }
+    var blob = new Blob([lines.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'christmas_tree_particles_' + currentTheme + '.ply';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    exportStatus.textContent = '已导出 ' + particles.length + ' 个带色 3D 顶点（.ply）';
+  });
+
+  window.addEventListener('resize', resize);
+  resize();
+  buildScene(2);
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>
