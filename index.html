@@ -90,40 +90,102 @@
     text-transform: uppercase;
   }
 
+  /* Top-right floating mini tools (always unobtrusive) */
+  .corner-tools {
+    position: absolute;
+    top: max(14px, env(safe-area-inset-top));
+    right: 14px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    z-index: 8;
+    transition: opacity 0.28s ease;
+  }
+  .mini-btn {
+    appearance: none;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(8, 10, 20, 0.52);
+    color: rgba(241, 245, 249, 0.9);
+    font-size: 11px;
+    font-weight: 500;
+    padding: 5px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    backdrop-filter: blur(10px);
+    font-family: inherit;
+    transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+    white-space: nowrap;
+  }
+  .mini-btn:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+  .mini-btn.active {
+    background: rgba(246, 201, 108, 0.25);
+    border-color: rgba(246, 201, 108, 0.65);
+    color: #fef08a;
+  }
+  .stage.is-sliding .corner-tools,
+  .stage.is-sliding .hud-dock,
+  .stage.is-sliding .tip {
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+  .stage.is-sliding .hud-dock {
+    transform: translate(-50%, 16px) !important;
+  }
+  .stage.hud-collapsed .hud-dock,
+  .stage.hud-collapsed .tip {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    transform: translate(-50%, 18px) !important;
+  }
+  .stage.hud-collapsed .hero-title {
+    opacity: 0.45;
+  }
+  .stage.is-sliding .hero-title {
+    opacity: 0.18;
+  }
+  .hero-title { transition: opacity 0.28s ease; }
+
   .badge-stats {
     position: absolute;
     top: max(14px, env(safe-area-inset-top));
-    right: 16px;
+    left: 14px;
     font-size: 11px;
-    padding: 5px 10px;
+    padding: 4px 9px;
     border-radius: 999px;
-    background: rgba(10, 12, 22, 0.55);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(10, 12, 22, 0.48);
+    border: 1px solid rgba(255, 255, 255, 0.10);
     backdrop-filter: blur(8px);
-    color: rgba(226, 232, 240, 0.8);
+    color: rgba(226, 232, 240, 0.72);
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     pointer-events: none;
     z-index: 4;
+    transition: opacity 0.28s ease;
+  }
+  .stage.is-sliding .badge-stats,
+  .stage.hud-collapsed .badge-stats {
+    opacity: 0;
   }
 
   .hud-dock {
     position: absolute;
     bottom: max(14px, env(safe-area-inset-bottom));
     left: 50%;
-    transform: translateX(-50%);
+    transform: translate(-50%, 0);
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
     align-items: center;
-    gap: 6px;
-    max-width: calc(100vw - 20px);
-    padding: 8px 10px;
-    border-radius: 16px;
-    background: rgba(8, 10, 20, 0.62);
-    border: 1px solid rgba(255, 255, 255, 0.14);
+    gap: 5px;
+    width: fit-content;
+    max-width: min(calc(100% - 20px), 780px);
+    padding: 6px 9px;
+    border-radius: 14px;
+    background: rgba(8, 10, 20, 0.56);
+    border: 1px solid rgba(255, 255, 255, 0.12);
     backdrop-filter: blur(14px);
-    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
     z-index: 5;
+    transition: opacity 0.25s ease, transform 0.25s ease;
   }
   .sep {
     width: 1px;
@@ -172,14 +234,15 @@
   }
   .tip {
     position: absolute;
-    bottom: max(76px, calc(env(safe-area-inset-bottom) + 64px));
+    bottom: max(62px, calc(env(safe-area-inset-bottom) + 52px));
     left: 50%;
     transform: translateX(-50%);
     font-size: 11px;
-    color: rgba(226, 232, 240, 0.56);
+    color: rgba(226, 232, 240, 0.52);
     pointer-events: none;
     white-space: nowrap;
     z-index: 4;
+    transition: opacity 0.25s ease;
   }
   .toast {
     position: absolute;
@@ -253,8 +316,12 @@
     </div>
 
     <div id="stats" class="badge-stats">0 粒子</div>
+    <div class="corner-tools">
+      <button class="mini-btn" id="toggleHudBtn" title="隐藏/展开底部控制栏">👁 隐藏控制</button>
+      <button class="mini-btn" id="fullscreenBtn" title="进入或退出全屏">⛶ 全屏</button>
+    </div>
     <div id="toast" class="toast"></div>
-    <div class="tip">自由拖拽滑行 · 右键/双指平移 · 滚轮/捏合缩放 · 点击放烟花 · 双击复位</div>
+    <div class="tip">滑动自动隐藏控制栏 · 双指/右键平移 · 滚轮缩放 · 点击放烟花</div>
 
     <div class="hud-dock">
       <button class="btn active" data-mode="tree">🎄 圣诞树</button>
@@ -298,7 +365,66 @@
   var photoBtn = document.getElementById('photoBtn');
   var greetBtn = document.getElementById('greetBtn');
   var exportBtn = document.getElementById('exportBtn');
+  var toggleHudBtn = document.getElementById('toggleHudBtn');
+  var fullscreenBtn = document.getElementById('fullscreenBtn');
   var photoInput = document.getElementById('photoInput');
+  var hudCollapsed = false;
+  var slidingTimer = null;
+
+  function markSliding() {
+    stage.classList.add('is-sliding');
+    clearTimeout(slidingTimer);
+  }
+  function scheduleShowAfterSlide(delayMs) {
+    clearTimeout(slidingTimer);
+    slidingTimer = setTimeout(function () {
+      if (!dragActive) stage.classList.remove('is-sliding');
+    }, delayMs || 1400);
+  }
+  function setHudCollapsed(collapsed) {
+    hudCollapsed = collapsed;
+    stage.classList.toggle('hud-collapsed', collapsed);
+    toggleHudBtn.classList.toggle('active', collapsed);
+    toggleHudBtn.textContent = collapsed ? '🎛 显示控制' : '👁 隐藏控制';
+  }
+  toggleHudBtn.addEventListener('click', function () {
+    setHudCollapsed(!hudCollapsed);
+  });
+
+  function updateFullscreenLabel() {
+    var inFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    fullscreenBtn.classList.toggle('active', inFs);
+    fullscreenBtn.textContent = inFs ? '✕ 退出全屏' : '⛶ 全屏';
+  }
+  fullscreenBtn.addEventListener('click', function () {
+    var inFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    if (inFs) {
+      if (document.exitFullscreen) document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+      return;
+    }
+    var req = stage.requestFullscreen || stage.webkitRequestFullscreen;
+    if (req) {
+      try {
+        var res = req.call(stage);
+        if (res && typeof res.catch === 'function') {
+          res.catch(function () {
+            // Inline preview sandbox fallback: hide HUD for immersive full-canvas view
+            setHudCollapsed(true);
+            toast('当前内嵌窗口不支持系统全屏，已切换纯净模式（点浏览器链接可真全屏）');
+          });
+        }
+      } catch (err) {
+        setHudCollapsed(true);
+        toast('已切换纯净模式（点浏览器链接可真全屏）');
+      }
+    } else {
+      setHudCollapsed(true);
+      toast('已切换纯净模式');
+    }
+  });
+  document.addEventListener('fullscreenchange', updateFullscreenLabel);
+  document.addEventListener('webkitfullscreenchange', updateFullscreenLabel);
   var photoModal = document.getElementById('photoModal');
   var modalImg = document.getElementById('modalImg');
   var modalCaption = document.getElementById('modalCaption');
@@ -994,6 +1120,7 @@
     dragMoved += Math.abs(dx) + Math.abs(dy);
     lastX = e.clientX;
     lastY = e.clientY;
+    if (dragMoved > 6) markSliding();
 
     // Right-drag or Shift+drag freely pans the view
     if (dragButton === 2 || e.shiftKey) {
@@ -1043,6 +1170,7 @@
     if (remain === 0) {
       dragActive = false;
       lastDragAt = performance.now();
+      scheduleShowAfterSlide(1400);
     }
   }
   canvas.addEventListener('pointerup', onPointerUp);
@@ -1053,6 +1181,8 @@
     e.preventDefault();
     targetZoom = Math.max(0.4, Math.min(3.2, targetZoom * (e.deltaY > 0 ? 0.9 : 1.12)));
     lastDragAt = performance.now();
+    markSliding();
+    scheduleShowAfterSlide(1200);
   }, { passive: false });
 
   canvas.addEventListener('dblclick', function () {
